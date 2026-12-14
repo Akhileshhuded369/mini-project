@@ -20,6 +20,16 @@ DATABASE_URL = os.getenv(
 )
 
 SECRET_KEY = os.getenv("SECRET_KEY", "aquapredict-dev-secret-change-in-production")
+APP_ENV = os.getenv("APP_ENV", "development").lower()
+if APP_ENV == "production" and SECRET_KEY in ("", "aquapredict-dev-secret-change-in-production", "change-this-to-a-secure-random-string"):
+    raise RuntimeError("Set a strong SECRET_KEY for production")
+
+CORS_ORIGINS = [origin.strip() for origin in os.getenv(
+    "CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173"
+).split(",") if origin.strip()]
+MAX_UPLOAD_BYTES = int(os.getenv("MAX_UPLOAD_BYTES", str(100 * 1024 * 1024)))
+if MAX_UPLOAD_BYTES <= 0:
+    raise RuntimeError("MAX_UPLOAD_BYTES must be positive")
 ALGORITHM = os.getenv("ALGORITHM", "HS256")
 ACCESS_TOKEN_EXPIRE_MINUTES = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "1440"))
 
