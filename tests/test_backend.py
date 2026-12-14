@@ -129,10 +129,15 @@ def test_auth_upload_ml_land_analysis_and_reports(client):
     assert up_csv.json()["reports"][0]["imported_observations"] == 24
 
     # 6. Train ML models
-    train_res = client.post("/api/ml/train")
+    unauthorized_train = client.post("/api/ml/train")
+    assert unauthorized_train.status_code == 401
+    train_res = client.post("/api/ml/train", headers=headers)
     assert train_res.status_code == 200
     assert train_res.json()["status"] == "trained"
     assert "rmse" in train_res.json()
+
+    invalid_prediction = client.post("/api/ml/predict", json={"month": 13})
+    assert invalid_prediction.status_code == 422
 
     # 7. Analyse My Land (Hosapete, Vijayanagara)
     land_payload = {
