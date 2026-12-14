@@ -1,0 +1,1 @@
+{"type": "FeatureCollection", "features": [{"type": "Feature", "properties": {"district": "Vijayanagara", "taluk": "Hosapete"}, "geometry": {"type": "Polygon", "coordinates": [[[76.25, 15.15], [76.55, 15.15], [76.55, 15.4], [76.25, 15.4], [76.25, 15.15]]]}}]}

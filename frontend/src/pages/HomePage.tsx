@@ -3,24 +3,24 @@ import { Link } from 'react-router-dom';
 import {
   MapPin,
   Globe2,
-  BarChart3,
+  Cpu,
+  Droplets,
+  TrendingUp,
   ArrowDown,
   Play,
   Pause,
   RotateCcw,
-  CloudRain,
-  Cpu,
-  Layers,
 } from 'lucide-react';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { HeroCanvas } from '../components/three/HeroCanvas';
 import { RainSimConfig } from '../components/three/Scene3Rainfall';
+import { apiGet } from '../api/client';
 
 gsap.registerPlugin(ScrollTrigger);
 
 const DEFAULT_RAIN: RainSimConfig = {
-  intensity: 95,
+  intensity: 85,
   playing: true,
   season: 'Monsoon',
   showRain: true,
@@ -34,6 +34,17 @@ export const HomePage: React.FC = () => {
   const [scrollPct, setScrollPct] = useState(0);
   const [activeScene, setActiveScene] = useState(1);
   const [rainConfig, setRainConfig] = useState<RainSimConfig>(DEFAULT_RAIN);
+  const [stats, setStats] = useState<{
+    monitored_districts: number;
+    monitored_taluks: number;
+    monitoring_stations: number;
+    groundwater_records: number;
+    average_depth_m: number | null;
+  } | null>(null);
+
+  useEffect(() => {
+    apiGet<typeof stats>('/api/groundwater/summary').then(setStats).catch(() => {});
+  }, []);
 
   useEffect(() => {
     const ctx = gsap.context(() => {
@@ -57,262 +68,230 @@ export const HomePage: React.FC = () => {
 
   return (
     <div ref={containerRef} className="relative text-ice">
-      {/* Persistent WebGL 3D Canvas */}
       <HeroCanvas
         scrollProgressRef={scrollProgressRef}
         activeScene={activeScene}
         rainConfig={rainConfig}
       />
 
-      {/* Scroll Progress & Scene Indicator */}
-      <div className="fixed right-4 top-24 z-30 hidden md:flex flex-col items-center gap-2">
-        <span className="text-[10px] font-mono text-aqua">S{activeScene}/6</span>
-        <div className="w-1.5 h-32 rounded-full bg-white/10 overflow-hidden">
-          <div
-            className="w-full bg-aqua transition-all duration-100"
-            style={{ height: `${scrollPct}%` }}
-          />
+      {/* Minimal Scroll Progress */}
+      <div className="fixed right-5 top-24 z-30 hidden md:flex flex-col items-center gap-2">
+        <span className="text-[10px] font-mono text-ice/70">0{activeScene} / 06</span>
+        <div className="w-1 h-28 rounded-full bg-ice/15 overflow-hidden">
+          <div className="w-full bg-aqua transition-all duration-150" style={{ height: `${scrollPct}%` }} />
         </div>
-        <span className="text-[10px] font-mono text-slate-300">{scrollPct}%</span>
       </div>
 
-      {/* SCENE 1 — Agricultural Landscape */}
-      <section className="relative min-h-screen flex items-center pt-16 px-4 sm:px-8">
+      {/* SCENE 1 — Karnataka From Above */}
+      <section className="relative min-h-screen flex items-center pt-16 px-6 sm:px-12">
         <div className="max-w-7xl mx-auto w-full">
-          <div className="max-w-2xl glass-panel rounded-2xl p-6 sm:p-10 glow-aqua">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-aqua/15 border border-aqua/30 text-aqua text-xs font-medium mb-5">
-              <span className="w-2 h-2 rounded-full bg-emerald animate-pulse" />
-              Karnataka Groundwater Intelligence Platform
-            </div>
-
-            <h1 className="font-display text-4xl sm:text-5xl lg:text-6xl font-bold tracking-tight leading-[1.08] text-gradient-aqua mb-4">
-              Discover the Water Beneath Your Land.
-            </h1>
-
-            <p className="text-base sm:text-lg text-slate-200/90 leading-relaxed mb-8">
-              AI-powered groundwater intelligence for a sustainable Karnataka.
+          <div className="max-w-2xl space-y-5">
+            <p className="text-xs uppercase tracking-[0.25em] text-ice/70 font-medium">
+              Karnataka Hydrogeological Digital Twin
             </p>
-
-            <div className="flex flex-wrap items-center gap-3">
+            <h1 className="font-display text-5xl sm:text-7xl font-bold tracking-tight text-ice leading-[1.03]">
+              AquaPredict AI
+            </h1>
+            <p className="text-xl sm:text-2xl font-light text-ice/85">
+              Intelligence Beneath the Surface.
+            </p>
+            <div className="pt-4 flex flex-wrap gap-3">
               <Link
                 to="/analyse"
-                className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-aqua text-midnight font-semibold text-sm hover:bg-aqua/90 transition-all shadow-lg shadow-aqua/20"
+                className="px-6 py-3 rounded-lg bg-aqua text-ice font-medium text-sm hover:bg-aqua/90 transition-colors"
               >
-                <MapPin className="w-4 h-4" />
                 Analyse My Land
               </Link>
               <Link
                 to="/karnataka-map"
-                className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-royal/25 border border-royal/50 text-ice font-semibold text-sm hover:bg-royal/35 transition-all"
+                className="px-6 py-3 rounded-lg bg-ice/10 border border-ice/20 text-ice font-medium text-sm hover:bg-ice/15 transition-colors"
               >
-                <Globe2 className="w-4 h-4 text-aqua" />
                 Explore Karnataka
-              </Link>
-              <Link
-                to="/dashboard"
-                className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-white/10 border border-white/20 text-ice font-semibold text-sm hover:bg-white/15 transition-all"
-              >
-                <BarChart3 className="w-4 h-4 text-emerald" />
-                View Dashboard
               </Link>
             </div>
           </div>
 
-          <div className="mt-10 flex items-center gap-2 text-xs text-slate-300/80 animate-bounce">
-            <ArrowDown className="w-4 h-4 text-aqua" />
-            <span>Scroll to journey beneath the Earth</span>
+          <div className="mt-16 flex items-center gap-2 text-xs text-ice/60">
+            <ArrowDown className="w-4 h-4" />
+            <span>Scroll to descend beneath the surface</span>
           </div>
         </div>
       </section>
 
       {/* SCENE 2 — Journey Beneath the Earth */}
-      <section className="relative min-h-screen flex items-center justify-end px-4 sm:px-8">
-        <div className="max-w-lg glass-panel rounded-2xl p-6 sm:p-8">
-          <div className="flex items-center gap-2 text-xs uppercase tracking-widest text-aqua font-semibold mb-2">
-            <Layers className="w-4 h-4" />
-            Subsurface Geological Cross-Section
-          </div>
-          <h2 className="font-display text-2xl sm:text-3xl font-bold text-ice mb-3">
-            Journey Beneath the Soil
-          </h2>
-          <p className="text-sm text-slate-300 leading-relaxed mb-4">
-            Explore how surface agriculture connects to topsoil, weathered rock, fractured hard-rock
-            zones, and deeper conceptual aquifer formations monitored by borewells across Karnataka.
+      <section className="relative min-h-screen flex items-center justify-end px-6 sm:px-12">
+        <div className="max-w-md glass-panel rounded-xl p-7 space-y-3">
+          <p className="text-[11px] uppercase tracking-[0.2em] text-aqua font-semibold">
+            02 · Subsurface Strata
           </p>
-          <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-400/25 text-xs text-amber-200">
-            Scientific Note: Subsurface strata shown here are conceptual geological representations
-            unless site-specific borehole lithology is available.
-          </div>
+          <h2 className="font-display text-2xl sm:text-3xl font-bold text-ice">
+            Journey Beneath the Earth
+          </h2>
+          <p className="text-sm text-ice/80 leading-relaxed">
+            Beneath Karnataka’s agricultural plains lie topsoil, alluvial clay, weathered saprolite,
+            and fractured crystalline bedrock hosting regional groundwater aquifers.
+          </p>
+          <p className="text-[11px] text-ice/60 border-t border-ice/10 pt-3">
+            Illustrative geological visualization unless site-specific borehole lithology is available.
+          </p>
         </div>
       </section>
 
-      {/* SCENE 3 — Rainfall and Groundwater Recharge */}
-      <section className="relative min-h-screen flex items-center px-4 sm:px-8">
-        <div className="max-w-md glass-panel rounded-2xl p-6 sm:p-8 space-y-4">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2 text-xs uppercase tracking-widest text-aqua font-semibold">
-              <CloudRain className="w-4 h-4" />
-              Rainfall &amp; Recharge
-            </div>
-            <span className="text-[10px] px-2 py-0.5 rounded bg-white/10 text-slate-300">
-              Educational Simulation
-            </span>
-          </div>
-
-          <h2 className="font-display text-2xl font-bold text-ice">
-            Monsoon Infiltration Dynamics
-          </h2>
-          <p className="text-xs text-slate-300 leading-relaxed">
-            Adjust rainfall intensity and season to observe conceptual surface runoff, soil
-            infiltration, and water-table response. Not a calibrated hydrological prediction model.
+      {/* SCENE 3 — Groundwater and Borewell Visualization */}
+      <section className="relative min-h-screen flex items-center px-6 sm:px-12">
+        <div className="max-w-md glass-panel rounded-xl p-7 space-y-3">
+          <p className="text-[11px] uppercase tracking-[0.2em] text-aqua font-semibold">
+            03 · Borewell Cross-Section
           </p>
+          <h2 className="font-display text-2xl sm:text-3xl font-bold text-ice">
+            Groundwater &amp; Borewell Dynamics
+          </h2>
+          <p className="text-sm text-ice/80 leading-relaxed">
+            Regional monitoring wells record static water levels in metres below ground level (m bgl)
+            across fractured rock formations and seasonal recharge cycles.
+          </p>
+          <p className="text-[11px] text-ice/60 border-t border-ice/10 pt-3">
+            Regional groundwater measurements do not identify exact borewell drilling depth or
+            guarantee water availability at a specific parcel.
+          </p>
+        </div>
+      </section>
 
+      {/* SCENE 4 — Rainfall and Recharge */}
+      <section className="relative min-h-screen flex items-center justify-end px-6 sm:px-12">
+        <div className="max-w-md glass-panel rounded-xl p-7 space-y-4">
+          <div className="flex items-center justify-between">
+            <p className="text-[11px] uppercase tracking-[0.2em] text-aqua font-semibold">
+              04 · Rainfall &amp; Recharge
+            </p>
+            <span className="text-[10px] text-ice/60">Educational Simulation</span>
+          </div>
+          <h2 className="font-display text-2xl font-bold text-ice">
+            Monsoon Infiltration &amp; Water Table
+          </h2>
           <div>
-            <div className="flex justify-between text-xs mb-1">
-              <span className="text-slate-300">Rainfall Intensity</span>
-              <span className="text-aqua font-mono">{rainConfig.intensity} mm/hr</span>
+            <div className="flex justify-between text-xs mb-1 text-ice/80">
+              <span>Rainfall Intensity</span>
+              <span className="font-mono">{rainConfig.intensity} mm/hr</span>
             </div>
             <input
               type="range"
               min={0}
               max={200}
               value={rainConfig.intensity}
-              onChange={(e) =>
-                setRainConfig((c) => ({ ...c, intensity: Number(e.target.value) }))
-              }
+              onChange={(e) => setRainConfig((c) => ({ ...c, intensity: Number(e.target.value) }))}
               className="w-full accent-aqua"
             />
           </div>
-
           <div className="grid grid-cols-2 gap-2">
             {(['Pre-Monsoon', 'Monsoon', 'Post-Monsoon', 'Winter'] as const).map((s) => (
               <button
                 key={s}
                 onClick={() => setRainConfig((c) => ({ ...c, season: s }))}
-                className={`px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors ${
-                  rainConfig.season === s
-                    ? 'bg-aqua text-midnight'
-                    : 'bg-white/5 text-slate-300 hover:bg-white/10'
+                className={`px-2.5 py-1.5 rounded text-xs font-medium ${
+                  rainConfig.season === s ? 'bg-aqua text-ice' : 'bg-ice/10 text-ice/80 hover:bg-ice/15'
                 }`}
               >
                 {s}
               </button>
             ))}
           </div>
-
-          <div className="flex flex-wrap gap-3 text-xs text-slate-300">
-            <label className="flex items-center gap-1.5 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={rainConfig.showRain}
-                onChange={(e) => setRainConfig((c) => ({ ...c, showRain: e.target.checked }))}
-                className="accent-aqua"
-              />
-              Rain
-            </label>
-            <label className="flex items-center gap-1.5 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={rainConfig.showRunoff}
-                onChange={(e) => setRainConfig((c) => ({ ...c, showRunoff: e.target.checked }))}
-                className="accent-aqua"
-              />
-              Infiltration
-            </label>
-            <label className="flex items-center gap-1.5 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={rainConfig.showAquifer}
-                onChange={(e) => setRainConfig((c) => ({ ...c, showAquifer: e.target.checked }))}
-                className="accent-aqua"
-              />
-              Water Table
-            </label>
-          </div>
-
-          <div className="flex items-center gap-2 pt-1">
+          <div className="flex items-center gap-2">
             <button
               onClick={() => setRainConfig((c) => ({ ...c, playing: !c.playing }))}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-aqua/20 border border-aqua/40 text-aqua text-xs font-medium"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-ice/10 text-xs text-ice"
             >
               {rainConfig.playing ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
               {rainConfig.playing ? 'Pause' : 'Play'}
             </button>
             <button
               onClick={() => setRainConfig(DEFAULT_RAIN)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/10 text-slate-200 text-xs font-medium hover:bg-white/15"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-ice/10 text-xs text-ice"
             >
-              <RotateCcw className="w-3.5 h-3.5" />
-              Reset
+              <RotateCcw className="w-3.5 h-3.5" /> Reset
             </button>
           </div>
         </div>
       </section>
 
-      {/* SCENE 4 — Karnataka Digital Twin */}
-      <section className="relative min-h-screen flex items-center justify-end px-4 sm:px-8">
-        <div className="max-w-lg glass-panel rounded-2xl p-6 sm:p-8">
-          <div className="flex items-center gap-2 text-xs uppercase tracking-widest text-aqua font-semibold mb-2">
-            <Globe2 className="w-4 h-4" />
-            Karnataka Digital Twin
-          </div>
-          <h2 className="font-display text-2xl sm:text-3xl font-bold text-ice mb-3">
-            31 Districts, Verified GIS &amp; Monitoring Stations
-          </h2>
-          <p className="text-sm text-slate-300 leading-relaxed mb-5">
-            Inspect district and taluk boundaries, groundwater depth layers, and monitoring
-            station observations in an interactive 2D/3D geospatial workspace.
+      {/* SCENE 5 — AI and Geographical Intelligence */}
+      <section className="relative min-h-screen flex items-center px-6 sm:px-12">
+        <div className="max-w-lg glass-panel rounded-xl p-7 space-y-4">
+          <p className="text-[11px] uppercase tracking-[0.2em] text-aqua font-semibold">
+            05 · Geographical Intelligence
           </p>
-          <Link
-            to="/karnataka-map"
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-aqua text-midnight font-semibold text-sm hover:bg-aqua/90"
-          >
-            <Globe2 className="w-4 h-4" />
-            Open Interactive Karnataka Map
-          </Link>
+          <h2 className="font-display text-2xl sm:text-3xl font-bold text-ice">
+            Karnataka Monitoring &amp; ML Engine
+          </h2>
+          <p className="text-sm text-ice/80 leading-relaxed">
+            Real CGWB monitoring stations, district/taluk/village GIS boundaries, and chronological
+            Random Forest, XGBoost, and LightGBM models drive transparent regional assessments.
+          </p>
+          <div className="grid grid-cols-3 gap-3 pt-2 text-center">
+            <div className="p-3 rounded-lg bg-ice/5">
+              <div className="text-lg font-mono font-bold text-ice">{stats?.monitoring_stations ?? 0}</div>
+              <div className="text-[10px] text-ice/60">Stations</div>
+            </div>
+            <div className="p-3 rounded-lg bg-ice/5">
+              <div className="text-lg font-mono font-bold text-ice">{stats?.groundwater_records ?? 0}</div>
+              <div className="text-[10px] text-ice/60">Observations</div>
+            </div>
+            <div className="p-3 rounded-lg bg-ice/5">
+              <div className="text-lg font-mono font-bold text-ice">
+                {stats?.average_depth_m !== null && stats?.average_depth_m !== undefined ? `${stats.average_depth_m}m` : '—'}
+              </div>
+              <div className="text-[10px] text-ice/60">Mean Depth</div>
+            </div>
+          </div>
         </div>
       </section>
 
-      {/* SCENE 5 — Artificial Intelligence */}
-      <section className="relative min-h-screen flex items-center px-4 sm:px-8">
-        <div className="max-w-xl glass-panel rounded-2xl p-6 sm:p-8">
-          <div className="flex items-center gap-2 text-xs uppercase tracking-widest text-aqua font-semibold mb-2">
-            <Cpu className="w-4 h-4" />
-            Machine Learning Pipeline
-          </div>
-          <h2 className="font-display text-2xl sm:text-3xl font-bold text-ice mb-3">
-            From Raw Observations to Transparent Decision Support
-          </h2>
-          <p className="text-sm text-slate-300 leading-relaxed mb-4">
-            Datasets → Data Cleaning → GIS Spatial Join → Chronological ML Training → Uncertainty
-            Estimation → Regional Decision Support.
+      {/* SCENE 6 — Explore the Platform */}
+      <section className="relative min-h-screen flex items-center justify-center px-6 sm:px-12">
+        <div className="max-w-3xl w-full glass-panel rounded-2xl p-8 sm:p-12 text-center space-y-6">
+          <p className="text-[11px] uppercase tracking-[0.22em] text-aqua font-semibold">
+            06 · Explore the Platform
           </p>
-          <Link
-            to="/prediction"
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-royal/25 border border-royal/50 text-ice font-semibold text-sm hover:bg-royal/35"
-          >
-            View ML Models &amp; Metrics
-          </Link>
-        </div>
-      </section>
+          <h2 className="font-display text-3xl sm:text-5xl font-bold text-ice leading-tight">
+            Scientific Groundwater Intelligence for Karnataka
+          </h2>
+          <p className="text-sm text-ice/75 max-w-xl mx-auto">
+            Navigate directly to any analytical module backed by the FastAPI geospatial and machine
+            learning engine.
+          </p>
 
-      {/* SCENE 6 — Final Call to Action */}
-      <section className="relative min-h-screen flex items-center justify-center px-4 sm:px-8 text-center">
-        <div className="max-w-2xl glass-panel rounded-3xl p-8 sm:p-12 glow-aqua">
-          <h2 className="font-display text-3xl sm:text-5xl font-bold text-gradient-aqua leading-tight mb-5">
-            Understand Your Land. Protect Your Water. Plan Your Future.
-          </h2>
-          <p className="text-sm sm:text-base text-slate-300 mb-8">
-            Run a GPS-based regional groundwater assessment for any agricultural parcel in
-            Karnataka, backed by real monitoring stations and transparent scientific limits.
-          </p>
-          <Link
-            to="/analyse"
-            className="inline-flex items-center gap-2 px-7 py-3.5 rounded-xl bg-aqua text-midnight font-bold text-base hover:bg-aqua/90 transition-all shadow-lg shadow-aqua/25"
-          >
-            <MapPin className="w-5 h-5" />
-            Analyse Your Land Now
-          </Link>
+          <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+            <Link
+              to="/karnataka-map"
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-aqua text-ice font-medium text-sm hover:bg-aqua/90"
+            >
+              <Globe2 className="w-4 h-4" /> Explore Karnataka
+            </Link>
+            <Link
+              to="/analyse"
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-forest text-ice font-medium text-sm hover:bg-forest/90"
+            >
+              <MapPin className="w-4 h-4" /> Analyse My Land
+            </Link>
+            <Link
+              to="/prediction"
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-ice/10 border border-ice/20 text-ice font-medium text-sm hover:bg-ice/15"
+            >
+              <Cpu className="w-4 h-4" /> Predict Groundwater
+            </Link>
+            <Link
+              to="/quality"
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-ice/10 border border-ice/20 text-ice font-medium text-sm hover:bg-ice/15"
+            >
+              <Droplets className="w-4 h-4" /> Check Water Quality
+            </Link>
+            <Link
+              to="/historical"
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-ice/10 border border-ice/20 text-ice font-medium text-sm hover:bg-ice/15"
+            >
+              <TrendingUp className="w-4 h-4" /> View Historical Trends
+            </Link>
+          </div>
         </div>
       </section>
     </div>

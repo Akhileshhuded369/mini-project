@@ -184,3 +184,52 @@ def test_auth_upload_ml_land_analysis_and_reports(client):
     assert ast.status_code == 200
     assert "Hosapete" in ast.json()["answer"]
 
+
+def test_hierarchy_davangere_mysuru_raichur_and_telemetry_sign(client):
+    # Login as admin
+    login = client.post(
+        "/api/auth/login",
+        json={"email": "admin@example.com", "password": "password123"},
+    )
+    assert login.status_code == 200
+    headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
+
+    # Upload negative-sign telemetry CSV for Davangere, Bengaluru Urban, Mysuru, Raichur
+    rows = ["district,taluk,station_name,latitude,longitude,year,month,data_value"]
+    samples = [
+        ("Davangere", "Davanagere", 14.4644, 75.9218),
+        ("Bengaluru Urban", "Bengaluru North", 13.0358, 77.5970),
+        ("Mysuru", "Mysuru", 12.2958, 76.6394),
+        ("Raichur", "Raichur", 16.2120, 77.3439),
+    ]
+    for d, t, la, lo in samples:
+        for yr in (2023, 2024, 2025):
+            rows.append(f"{d},{t},{t}-TEL,{la},{lo},{yr},5,-14.2")
+    csv_bytes = "\n".join(rows).encode("utf-8")
+
+    up = client.post(
+        "/api/admin/upload",
+        headers=headers,
+        files={"file": ("gwl_tel_6_hourly_cgwb_ka_2023_2025.csv", io.BytesIO(csv_bytes), "text/csv")},
+    )
+    assert up.status_code == 200
+    rep = up.json()["reports"][0]
+    assert rep["sign_convention"] == "negative_below_ground_converted_to_positive_m_bgl"
+    assert rep["imported_observations"] == 12
+
+    for d, t, _, _ in samples:
+        res = client.get(f"/api/geo/taluks?district={d}")
+        assert res.status_code == 200
+        taluk_names = [x["name"] for x in res.json()["taluks"]]
+        assert t in taluk_names
+
+    # Re-train RF/XGB/LGBM/Baseline and verify all 4 models run
+    tr = client.post("/api/ml/train")
+    assert tr.status_code == 200
+    model_names = [m["model_name"] for m in tr.json()["all_models"]]
+    assert "Random Forest Regressor" in model_names
+    assert "XGBoost Regressor" in model_names
+    assert "LightGBM Regressor" in model_names
+    assert "Historical Seasonal Baseline" in model_names
+
+

@@ -5,12 +5,14 @@ export default {
   theme: {
     extend: {
       colors: {
-        ocean: '#041B2D',
-        aqua: '#00D9E8',
-        royal: '#168BFF',
-        emerald: '#10B981',
-        ice: '#F0FAFF',
-        midnight: '#020B18',
+        ocean: '#061827',
+        midnight: '#061827',
+        forest: '#244B35',
+        emerald: '#244B35',
+        aqua: '#168BC4',
+        royal: '#168BC4',
+        ice: '#F5F9FC',
+        earth: '#806044',
       },
       fontFamily: {
         sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
@@ -20,4 +22,3 @@ export default {
   },
   plugins: [],
 }
-

@@ -1,11 +1,17 @@
 {
-  "best_model": "Gradient Boosting Regressor",
-  "mae": 0.0129,
-  "rmse": 0.0133,
-  "r2_score": 0.9999,
-  "uncertainty_std_m": 0.003,
-  "train_rows": 19,
-  "test_rows": 5,
+  "best_model": "XGBoost Regressor",
+  "mae": 0.045,
+  "rmse": 0.045,
+  "r2_score": 0.0,
+  "uncertainty_std_m": 0.0,
+  "train_rows": 28,
+  "test_rows": 8,
+  "geographic_holdout": {
+    "holdout_district": "Raichur",
+    "test_rows": 3,
+    "mae": 0.0008,
+    "rmse": 0.0008
+  },
   "features": [
     "district_name",
     "taluk_name",
@@ -20,31 +26,31 @@
   "all_models": [
     {
       "model_name": "Historical Seasonal Baseline",
-      "mae": 0.9905,
-      "rmse": 1.1569,
-      "r2_score": -0.0457,
-      "is_best": false
-    },
-    {
-      "model_name": "Linear Regression",
-      "mae": 0.9889,
-      "rmse": 1.1764,
-      "r2_score": -0.0812,
+      "mae": 1.5333,
+      "rmse": 1.5333,
+      "r2_score": 0.0,
       "is_best": false
     },
     {
       "model_name": "Random Forest Regressor",
-      "mae": 0.1013,
-      "rmse": 0.1363,
-      "r2_score": 0.9855,
+      "mae": 2.0875,
+      "rmse": 2.0877,
+      "r2_score": 0.0,
       "is_best": false
     },
     {
-      "model_name": "Gradient Boosting Regressor",
-      "mae": 0.0129,
-      "rmse": 0.0133,
-      "r2_score": 0.9999,
+      "model_name": "XGBoost Regressor",
+      "mae": 0.045,
+      "rmse": 0.045,
+      "r2_score": 0.0,
       "is_best": true
+    },
+    {
+      "model_name": "LightGBM Regressor",
+      "mae": 1.8571,
+      "rmse": 1.8571,
+      "r2_score": 0.0,
+      "is_best": false
     }
   ]
 }

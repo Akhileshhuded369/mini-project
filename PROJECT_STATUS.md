@@ -1,18 +1,20 @@
-# AquaPredict AI — Project Status
+# AquaPredict AI 2.0 — Project Status
 
 Last Updated: 2026-12-14
 
-## Completed Modules
-- **Project Structure & Scripts**: `frontend/`, `backend/`, `datasets/`, `geodata/`, `models/`, `database/`, `reports/`, `tests/`, `docs/`, `scripts/`, `setup.bat`, `start.bat`, `stop.bat`, `.env.example`, `.gitignore`, `README.md`.
-- **Phase 1 & 2 (3D WebGL Homepage)**: Persistent React Three Fiber `<Canvas>` with 6 scroll-controlled 3D scenes (Agricultural Landscape, Subsurface Cross-Section, Rainfall Simulation with live controls, Karnataka Digital Twin, AI Pipeline, Flowing Water CTA), graphics quality settings (`auto`/`low`/`medium`/`high`), reduced-motion toggle, and 2D fallback.
-- **Phase 3 (Backend & Data Ingestion)**: FastAPI + SQLite/SQLAlchemy ORM, ZipSlip-safe ZIP extraction, CSV/XLS/XLSX/GeoJSON/JSON/KML/Shapefile/GeoPackage ingestion, WGS84 CRS normalization, Karnataka 31-district & taluk standardization.
-- **Phase 4 (GIS & 3D Karnataka Map)**: MapLibre GL JS 2D map with OpenStreetMap tiles + 3D extruded GeoJSON thematic map (`Karnataka3DView.tsx`), point-in-polygon GPS lookup, searchable district/taluk dropdowns.
-- **Phase 5 (ML Engine)**: Chronological train-test split comparing Historical Seasonal Baseline, Linear Regression, Random Forest, and Gradient Boosting with MAE/RMSE/R² and `joblib` serialization.
-- **Phase 6 (Analyse My Land & 3D Subsurface)**: GPS validation, nearest monitoring stations, historical/seasonal analysis, ML prediction with uncertainty, and interactive 3D subsurface model (`LandSubsurface3D.tsx`).
-- **Phase 7 (Analytics & Decision Support)**: Dashboard with live filters, Water Quality (BIS IS 10500:2012), Historical Trends with time slider, and Borewell Decision Support.
-- **Phase 8 (Auth, Assistant, Reports, Admin)**: JWT auth + bcrypt, Saved Locations, ReportLab PDF & CSV exports, dataset-backed Aqua Assistant, Admin upload/retrain/logs dashboard.
-- **Phase 9 (Testing)**: `npm run build` passed, `vitest run` passed, `pytest tests/test_backend.py -v` passed (3/3), live servers verified on ports `8000` and `5173`.
+## Completed Upgrades (v2.0 on `upgrade/aquapredict-2.0`)
+- **Backup**: Preserved v1.0 on `backup/v1` and `main`.
+- **Photorealistic PBR 3D Redesign**:
+  - Updated palette (`#061827`, `#244B35`, `#168BC4`, `#F5F9FC`, `#806044`).
+  - Procedural PBR texture generator (`pbrTextures.ts`), offline `<Environment>` HDRI lighting, ACES Filmic tone mapping, atmospheric exponential fog.
+  - 6 interconnected scroll-controlled scenes: Karnataka from Above (displaced terrain + reflective reservoir), Journey Beneath the Earth (textured strata), Borewell Cross-Section, Rainfall & Recharge, AI & Geographical Intelligence, and Explore the Platform (5 navigation CTAs).
+- **GIS Hierarchy & Multi-Layer Ingestion**:
+  - Added `StateBoundary`, `Village`, and stable `district_code`/`taluk_code`/`village_code` identifiers + safe SQLite auto-migration.
+  - Fixed `/api/geo/taluks` filtering by `district_id` / `district_code` / standardized `district_name` + added on-demand `/api/geo/villages` and simplified `/api/geo/boundaries`.
+  - Upgraded `ingestion.py` with `pyogrio` multi-layer `.gpkg` support, chunked CSV (`chunksize=5000`), batch DB insertion, telemetry sign-convention verification, outlier flagging, spatial joins, and `scripts/import_local_data.py`.
+- **ML Engine 2.0**: Added `XGBoost` and `LightGBM` alongside `Random Forest` and `Historical Seasonal Baseline` with chronological + geographic holdout evaluation.
+- **GIS Map & Analyse My Land**: Cascading District → Taluk → Village dropdowns, OSM/Terrain/Satellite switcher, high-accuracy Geolocation with `accuracy_m` overlap warning, draggable marker, and Nominatim address search.
 
-## Dataset Limitations
-- No raw dataset files or Karnataka boundary ZIP files were present in `c:\Users\ASUS\miniproject` during build; the database is initialized and ready for real dataset/GeoJSON uploads via `/admin` or `datasets/`.
-- Visual browser DevTools inspection could not be automated because the `chrome_devtools` MCP server was not connected in this session.
+## Remaining Limitations
+- The raw `.gpkg` (`State_Boundaries.gpkg`, `District_Boundaries.gpkg`, `Taluk_Boundaries.gpkg`, `Village_Boundaries.gpkg`) and CGWB `.csv`/`.xlsx` files were not present in the workspace; import them locally via `scripts/import_local_data.py` or `/admin`.
+- Automated Chrome DevTools visual inspection was unavailable in this session (`chrome_devtools` MCP not connected).

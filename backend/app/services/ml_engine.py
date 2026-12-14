@@ -5,12 +5,13 @@ import joblib
 import numpy as np
 import pandas as pd
 from sklearn.compose import ColumnTransformer
-from sklearn.ensemble import GradientBoostingRegressor, RandomForestRegressor
+from sklearn.ensemble import RandomForestRegressor
 from sklearn.impute import SimpleImputer
-from sklearn.linear_model import LinearRegression
 from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
+from xgboost import XGBRegressor
+from lightgbm import LGBMRegressor
 from sqlalchemy.orm import Session
 
 from ..config import MODELS_DIR
@@ -23,8 +24,8 @@ MIN_TRAINING_ROWS = 20
 
 
 def train_and_evaluate_models(db: Session) -> Dict[str, Any]:
-    """Train and chronologically evaluate groundwater depth prediction models."""
-    rows = db.query(GroundwaterObservation).all()
+    """Train and evaluate RF, XGBoost, LightGBM & Seasonal Baseline with chronological & geographic holdout."""
+    rows = db.query(GroundwaterObservation).filter(GroundwaterObservation.is_outlier == False).all()  # noqa: E712
     if len(rows) < MIN_TRAINING_ROWS:
         return {
             "status": "insufficient_data",
@@ -60,15 +61,9 @@ def train_and_evaluate_models(db: Session) -> Dict[str, Any]:
             "required_rows": MIN_TRAINING_ROWS,
         }
 
-    # Sort chronologically to prevent data leakage
     df = df.sort_values(by=["year", "month"]).reset_index(drop=True)
+    df["lag_depth_m"] = df.groupby(["district_name", "taluk_name"])["depth_to_water_m"].shift(1)
 
-    # Lagged regional depth feature (computed safely using expanding/shifting within district+taluk)
-    df["lag_depth_m"] = (
-        df.groupby(["district_name", "taluk_name"])["depth_to_water_m"]
-        .shift(1)
-    )
-    # Fill lag only from prior district mean or global training mean later via SimpleImputer
     split_idx = int(len(df) * 0.8)
     if split_idx < 10 or (len(df) - split_idx) < 4:
         split_idx = max(10, len(df) - 4)
@@ -111,12 +106,16 @@ def train_and_evaluate_models(db: Session) -> Dict[str, Any]:
     )
 
     candidates = {
-        "Linear Regression": LinearRegression(),
         "Random Forest Regressor": RandomForestRegressor(n_estimators=120, random_state=42, n_jobs=-1),
-        "Gradient Boosting Regressor": GradientBoostingRegressor(n_estimators=120, random_state=42),
+        "XGBoost Regressor": XGBRegressor(
+            n_estimators=120, max_depth=5, learning_rate=0.08, random_state=42, n_jobs=-1, verbosity=0
+        ),
+        "LightGBM Regressor": LGBMRegressor(
+            n_estimators=120, learning_rate=0.08, random_state=42, n_jobs=-1, verbose=-1
+        ),
     }
 
-    # Historical/Seasonal Baseline
+    # Seasonal Baseline
     season_means = train_df.groupby("season")["depth_to_water_m"].mean().to_dict()
     global_mean = float(np.mean(y_train))
     baseline_preds = np.array([season_means.get(s, global_mean) for s in test_df["season"]])
@@ -163,6 +162,24 @@ def train_and_evaluate_models(db: Session) -> Dict[str, Any]:
             best_pipeline = pipe
             best_residuals_std = float(np.std(y_test - preds))
 
+    # Optional Geographic Holdout check (when >= 2 districts exist)
+    geo_holdout = None
+    unique_dists = df["district_name"].unique()
+    if len(unique_dists) >= 2 and best_pipeline is not None:
+        holdout_dist = unique_dists[-1]
+        g_train = df[df["district_name"] != holdout_dist]
+        g_test = df[df["district_name"] == holdout_dist]
+        if len(g_train) >= 10 and len(g_test) >= 2:
+            g_pipe = Pipeline([("prep", preprocessor), ("model", candidates[best_name])])
+            g_pipe.fit(g_train[feature_cols], g_train["depth_to_water_m"].values)
+            g_preds = g_pipe.predict(g_test[feature_cols])
+            geo_holdout = {
+                "holdout_district": holdout_dist,
+                "test_rows": len(g_test),
+                "mae": round(float(mean_absolute_error(g_test["depth_to_water_m"].values, g_preds)), 4),
+                "rmse": round(float(np.sqrt(mean_squared_error(g_test["depth_to_water_m"].values, g_preds))), 4),
+            }
+
     for r in results:
         if r["model_name"] == best_name:
             r["is_best"] = True
@@ -177,12 +194,12 @@ def train_and_evaluate_models(db: Session) -> Dict[str, Any]:
             "uncertainty_std_m": round(best_residuals_std, 3),
             "train_rows": len(train_df),
             "test_rows": len(test_df),
+            "geographic_holdout": geo_holdout,
             "features": feature_cols,
             "all_models": results,
         }
         META_FILE.write_text(json.dumps(meta, indent=2), encoding="utf-8")
 
-        # Persist runs in DB
         db.query(MLModelRun).update({MLModelRun.is_best: False})
         for r in results:
             db.add(
@@ -202,7 +219,7 @@ def train_and_evaluate_models(db: Session) -> Dict[str, Any]:
             AppLog(
                 level="INFO",
                 module="ml_engine",
-                message=f"Trained ML models on {len(df)} rows. Best={best_name} (RMSE={best_rmse:.3f}m)",
+                message=f"Trained RF/XGB/LGBM/Baseline on {len(df)} rows. Best={best_name} (RMSE={best_rmse:.3f}m)",
             )
         )
         db.commit()
@@ -261,4 +278,3 @@ def predict_groundwater_depth(
         "model_rmse_m": meta.get("rmse"),
         "model_r2": meta.get("r2_score"),
     }
-
