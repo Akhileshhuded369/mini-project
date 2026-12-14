@@ -1,4 +1,12 @@
-const API_BASE = import.meta.env.VITE_API_BASE_URL || '';
+const API_BASE = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '');
+
+async function readApiError(res: Response): Promise<string> {
+  const body = await res.json().catch(() => null);
+  const detail = body?.detail;
+  if (typeof detail === 'string') return detail;
+  if (Array.isArray(detail)) return detail.map((item) => item.msg || 'Invalid input').join('; ');
+  return `Request failed (${res.status})`;
+}
 
 export function getAuthHeaders(): HeadersInit {
   const token = localStorage.getItem('aqua_token');
@@ -10,8 +18,7 @@ export async function apiGet<T>(path: string): Promise<T> {
     headers: { ...getAuthHeaders() },
   });
   if (!res.ok) {
-    const err = await res.json().catch(() => ({ detail: res.statusText }));
-    throw new Error(err.detail || `Request failed (${res.status})`);
+    throw new Error(await readApiError(res));
   }
   return res.json();
 }
@@ -26,8 +33,7 @@ export async function apiPost<T>(path: string, body: unknown): Promise<T> {
     body: JSON.stringify(body),
   });
   if (!res.ok) {
-    const err = await res.json().catch(() => ({ detail: res.statusText }));
-    throw new Error(err.detail || `Request failed (${res.status})`);
+    throw new Error(await readApiError(res));
   }
   return res.json();
 }
@@ -38,8 +44,7 @@ export async function apiDelete<T>(path: string): Promise<T> {
     headers: { ...getAuthHeaders() },
   });
   if (!res.ok) {
-    const err = await res.json().catch(() => ({ detail: res.statusText }));
-    throw new Error(err.detail || `Request failed (${res.status})`);
+    throw new Error(await readApiError(res));
   }
   return res.json();
 }
@@ -54,7 +59,7 @@ export async function apiDownloadBlob(path: string, body: unknown, filename: str
     body: JSON.stringify(body),
   });
   if (!res.ok) {
-    throw new Error(`Export failed (${res.status})`);
+    throw new Error(await readApiError(res));
   }
   const blob = await res.blob();
   const url = URL.createObjectURL(blob);
