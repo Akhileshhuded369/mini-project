@@ -16,8 +16,10 @@ from .config import DATASETS_DIR
 from .database import get_db, init_db
 from .models import (
     User,
+    StateBoundary,
     District,
     Taluk,
+    Village,
     MonitoringStation,
     GroundwaterObservation,
     WaterQualityRecord,
@@ -96,6 +98,7 @@ class LandAnalyseReq(BaseModel):
     land_name: str = "My Agricultural Land"
     latitude: float
     longitude: float
+    accuracy_m: Optional[float] = None
     district_name: Optional[str] = None
     taluk_name: Optional[str] = None
     village: Optional[str] = None
@@ -201,9 +204,10 @@ def list_districts(db: Session = Depends(get_db)):
                 {
                     "id": d.id,
                     "name": d.name,
+                    "district_code": d.district_code,
                     "centroid_lat": d.centroid_lat,
                     "centroid_lon": d.centroid_lon,
-                    "has_polygon": bool(d.geom_geojson),
+                    "has_polygon": bool(d.geom_geojson_simplified or d.geom_geojson),
                     "has_observations": d.name in obs_dists,
                 }
                 for d in db_dists
@@ -213,18 +217,44 @@ def list_districts(db: Session = Depends(get_db)):
         "count": len(KARNATAKA_31_DISTRICTS),
         "verified_31_districts_reference": KARNATAKA_31_DISTRICTS,
         "districts": [
-            {"id": i + 1, "name": name, "has_polygon": False, "has_observations": name in obs_dists}
+            {"id": i + 1, "name": name, "district_code": None, "has_polygon": False, "has_observations": name in obs_dists}
             for i, name in enumerate(KARNATAKA_31_DISTRICTS)
         ],
     }
 
 
 @app.get("/api/geo/taluks")
-def list_taluks(district: Optional[str] = None, db: Session = Depends(get_db)):
+def list_taluks(
+    district: Optional[str] = None,
+    district_id: Optional[int] = None,
+    district_code: Optional[str] = None,
+    db: Session = Depends(get_db),
+):
     q = db.query(Taluk)
-    if district:
-        d_std = standardize_district(district)
-        q = q.filter(Taluk.district_name == d_std)
+    d_std = standardize_district(district) if district else None
+
+    if district_id is not None:
+        dist_obj = db.query(District).filter(District.id == district_id).first()
+        if dist_obj:
+            d_std = dist_obj.name
+            q = q.filter(
+                (Taluk.district_id == district_id)
+                | (Taluk.district_name == dist_obj.name)
+                | ((Taluk.district_code == dist_obj.district_code) if dist_obj.district_code else False)
+            )
+    elif district_code:
+        q = q.filter(Taluk.district_code == district_code)
+    elif d_std:
+        dist_obj = db.query(District).filter(District.name == d_std).first()
+        if dist_obj:
+            q = q.filter(
+                (Taluk.district_id == dist_obj.id)
+                | (Taluk.district_name == d_std)
+                | ((Taluk.district_code == dist_obj.district_code) if dist_obj.district_code else False)
+            )
+        else:
+            q = q.filter(Taluk.district_name == d_std)
+
     taluks = q.order_by(Taluk.name).all()
     if taluks:
         return {
@@ -233,38 +263,93 @@ def list_taluks(district: Optional[str] = None, db: Session = Depends(get_db)):
                 {
                     "id": t.id,
                     "name": t.name,
+                    "taluk_code": t.taluk_code,
+                    "district_id": t.district_id,
+                    "district_code": t.district_code,
                     "district_name": t.district_name,
                     "centroid_lat": t.centroid_lat,
                     "centroid_lon": t.centroid_lon,
-                    "has_polygon": bool(t.geom_geojson),
+                    "has_polygon": bool(t.geom_geojson_simplified or t.geom_geojson),
                 }
                 for t in taluks
             ],
         }
-    # Fallback to distinct taluks from observations if no polygon file imported yet
+
+    # Fallback to distinct taluks from observations if no taluk polygons imported yet
     oq = db.query(GroundwaterObservation.taluk_name, GroundwaterObservation.district_name).distinct()
-    if district:
-        oq = oq.filter(GroundwaterObservation.district_name == standardize_district(district))
+    if d_std:
+        oq = oq.filter(GroundwaterObservation.district_name == d_std)
     rows = [r for r in oq.all() if r[0]]
     return {
         "count": len(rows),
         "taluks": [
-            {"id": i + 1, "name": r[0], "district_name": r[1], "has_polygon": False}
+            {"id": i + 1, "name": r[0], "taluk_code": None, "district_name": r[1], "has_polygon": False}
             for i, r in enumerate(sorted(rows, key=lambda x: x[0]))
+        ],
+    }
+
+
+@app.get("/api/geo/villages")
+def list_villages(
+    taluk: Optional[str] = None,
+    taluk_id: Optional[int] = None,
+    district: Optional[str] = None,
+    search: Optional[str] = None,
+    limit: int = Query(200, ge=1, le=1000),
+    db: Session = Depends(get_db),
+):
+    q = db.query(Village)
+    if taluk_id is not None:
+        q = q.filter(Village.taluk_id == taluk_id)
+    elif taluk:
+        q = q.filter(Village.taluk_name == standardize_taluk(taluk))
+    if district:
+        q = q.filter(Village.district_name == standardize_district(district))
+    if search:
+        q = q.filter(Village.name.ilike(f"%{search.strip()}%"))
+
+    rows = q.order_by(Village.name).limit(limit).all()
+    return {
+        "count": len(rows),
+        "villages": [
+            {
+                "id": v.id,
+                "name": v.name,
+                "village_code": v.village_code,
+                "taluk_id": v.taluk_id,
+                "taluk_name": v.taluk_name,
+                "district_name": v.district_name,
+                "centroid_lat": v.centroid_lat,
+                "centroid_lon": v.centroid_lon,
+                "has_polygon": bool(v.geom_geojson),
+            }
+            for v in rows
         ],
     }
 
 
 @app.get("/api/geo/boundaries")
 def get_boundaries(
-    level: str = Query("district", pattern="^(district|taluk)$"),
+    level: str = Query("district", pattern="^(state|district|taluk|village)$"),
     district: Optional[str] = None,
+    taluk: Optional[str] = None,
     db: Session = Depends(get_db),
 ):
     features: List[Dict[str, Any]] = []
-    if level == "district":
+    if level == "state":
+        for s in db.query(StateBoundary).all():
+            if s.geom_geojson:
+                features.append(
+                    {
+                        "type": "Feature",
+                        "properties": {"name": s.name, "level": "state"},
+                        "geometry": json.loads(s.geom_geojson),
+                    }
+                )
+    elif level == "district":
         for d in db.query(District).all():
-            if not d.geom_geojson:
+            geom_str = d.geom_geojson_simplified or d.geom_geojson
+            if not geom_str:
                 continue
             avg_depth = (
                 db.query(func.avg(GroundwaterObservation.depth_to_water_m))
@@ -275,19 +360,22 @@ def get_boundaries(
                 {
                     "type": "Feature",
                     "properties": {
+                        "id": d.id,
                         "name": d.name,
+                        "district_code": d.district_code,
                         "level": "district",
                         "avg_depth_m": round(float(avg_depth), 2) if avg_depth is not None else None,
                     },
-                    "geometry": json.loads(d.geom_geojson),
+                    "geometry": json.loads(geom_str),
                 }
             )
-    else:
+    elif level == "taluk":
         tq = db.query(Taluk)
         if district:
             tq = tq.filter(Taluk.district_name == standardize_district(district))
         for t in tq.all():
-            if not t.geom_geojson:
+            geom_str = t.geom_geojson_simplified or t.geom_geojson
+            if not geom_str:
                 continue
             avg_depth = (
                 db.query(func.avg(GroundwaterObservation.depth_to_water_m))
@@ -298,12 +386,37 @@ def get_boundaries(
                 {
                     "type": "Feature",
                     "properties": {
+                        "id": t.id,
                         "name": t.name,
+                        "taluk_code": t.taluk_code,
                         "district_name": t.district_name,
                         "level": "taluk",
                         "avg_depth_m": round(float(avg_depth), 2) if avg_depth is not None else None,
                     },
-                    "geometry": json.loads(t.geom_geojson),
+                    "geometry": json.loads(geom_str),
+                }
+            )
+    else:
+        # On-demand village boundaries: require taluk filter to avoid loading all villages at once
+        if not taluk:
+            return {"type": "FeatureCollection", "features": []}
+        vq = db.query(Village).filter(Village.taluk_name == standardize_taluk(taluk))
+        if district:
+            vq = vq.filter(Village.district_name == standardize_district(district))
+        for v in vq.limit(300).all():
+            if not v.geom_geojson:
+                continue
+            features.append(
+                {
+                    "type": "Feature",
+                    "properties": {
+                        "id": v.id,
+                        "name": v.name,
+                        "taluk_name": v.taluk_name,
+                        "district_name": v.district_name,
+                        "level": "village",
+                    },
+                    "geometry": json.loads(v.geom_geojson),
                 }
             )
     return {"type": "FeatureCollection", "features": features}
@@ -365,10 +478,11 @@ def nearest_stations(lat: float, lon: float, limit: int = 5, db: Session = Depen
 
 
 @app.get("/api/geo/locate")
-def locate_gps(lat: float, lon: float, db: Session = Depends(get_db)):
-    if not is_valid_karnataka_coord(lat, lon):
+def locate_gps(lat: float, lon: float, accuracy_m: Optional[float] = None, db: Session = Depends(get_db)):
+    res = identify_region_by_gps(lat, lon, db, accuracy_m=accuracy_m)
+    if not res["in_karnataka"]:
         raise HTTPException(status_code=400, detail="Coordinates outside Karnataka valid bounds")
-    return identify_region_by_gps(lat, lon, db)
+    return res
 
 
 # ---------- Groundwater Analytics & Quality ----------
@@ -612,6 +726,7 @@ def analyse_land(req: LandAnalyseReq, db: Session = Depends(get_db)):
             land_area_acres=req.land_area_acres,
             purpose=req.purpose,
             existing_borewell=req.existing_borewell,
+            accuracy_m=req.accuracy_m,
         )
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))

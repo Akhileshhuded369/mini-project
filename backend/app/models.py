@@ -20,8 +20,18 @@ class User(Base):
     name = Column(String(120), nullable=False)
     email = Column(String(200), unique=True, index=True, nullable=False)
     hashed_password = Column(String(255), nullable=False)
-    role = Column(String(32), default="user", nullable=False)  # 'user' | 'admin'
+    role = Column(String(32), default="user", nullable=False)
     created_at = Column(DateTime, default=datetime.utcnow)
+
+
+class StateBoundary(Base):
+    __tablename__ = "state_boundaries"
+
+    id = Column(Integer, primary_key=True, index=True)
+    name = Column(String(120), unique=True, nullable=False)
+    state_code = Column(String(32), nullable=True, index=True)
+    geom_geojson = Column(Text, nullable=True)
+    source = Column(String(255), nullable=True)
 
 
 class District(Base):
@@ -29,10 +39,12 @@ class District(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     name = Column(String(120), unique=True, index=True, nullable=False)
+    district_code = Column(String(64), nullable=True, index=True)
     lgd_code = Column(String(32), nullable=True)
     centroid_lat = Column(Float, nullable=True)
     centroid_lon = Column(Float, nullable=True)
     geom_geojson = Column(Text, nullable=True)
+    geom_geojson_simplified = Column(Text, nullable=True)
     source = Column(String(255), nullable=True)
 
 
@@ -41,12 +53,37 @@ class Taluk(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     name = Column(String(120), index=True, nullable=False)
-    district_id = Column(Integer, ForeignKey("districts.id"), nullable=True)
+    taluk_code = Column(String(64), nullable=True, index=True)
+    district_id = Column(Integer, ForeignKey("districts.id"), nullable=True, index=True)
+    district_code = Column(String(64), nullable=True, index=True)
+    district_name = Column(String(120), index=True, nullable=False)
+    centroid_lat = Column(Float, nullable=True)
+    centroid_lon = Column(Float, nullable=True)
+    geom_geojson = Column(Text, nullable=True)
+    geom_geojson_simplified = Column(Text, nullable=True)
+    source = Column(String(255), nullable=True)
+
+
+class Village(Base):
+    __tablename__ = "villages"
+
+    id = Column(Integer, primary_key=True, index=True)
+    name = Column(String(160), index=True, nullable=False)
+    village_code = Column(String(64), nullable=True, index=True)
+    taluk_id = Column(Integer, ForeignKey("taluks.id"), nullable=True, index=True)
+    taluk_code = Column(String(64), nullable=True, index=True)
+    taluk_name = Column(String(120), index=True, nullable=False)
+    district_id = Column(Integer, ForeignKey("districts.id"), nullable=True, index=True)
+    district_code = Column(String(64), nullable=True, index=True)
     district_name = Column(String(120), index=True, nullable=False)
     centroid_lat = Column(Float, nullable=True)
     centroid_lon = Column(Float, nullable=True)
     geom_geojson = Column(Text, nullable=True)
     source = Column(String(255), nullable=True)
+
+    __table_args__ = (
+        Index("ix_village_dist_taluk", "district_name", "taluk_name"),
+    )
 
 
 class MonitoringStation(Base):
@@ -81,6 +118,8 @@ class GroundwaterObservation(Base):
     latitude = Column(Float, nullable=True)
     longitude = Column(Float, nullable=True)
     rainfall_mm = Column(Float, nullable=True)
+    data_type = Column(String(48), nullable=True)
+    is_outlier = Column(Boolean, default=False)
     source_file = Column(String(255), nullable=True)
 
     __table_args__ = (
@@ -180,4 +219,3 @@ class AppLog(Base):
     module = Column(String(64), nullable=False)
     message = Column(Text, nullable=False)
     created_at = Column(DateTime, default=datetime.utcnow)
-

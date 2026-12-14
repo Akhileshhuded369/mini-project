@@ -3,8 +3,10 @@ from typing import Dict, Any, List, Optional
 from sqlalchemy.orm import Session
 
 from ..models import (
+    StateBoundary,
     District,
     Taluk,
+    Village,
     MonitoringStation,
     GroundwaterObservation,
     WaterQualityRecord,
@@ -19,24 +21,66 @@ from .geo_utils import (
 from .ml_engine import predict_groundwater_depth
 
 
-def identify_region_by_gps(lat: float, lon: float, db: Session) -> Dict[str, Optional[str]]:
-    """Identify district & taluk via point-in-polygon on verified boundaries."""
-    matched_taluk = None
-    matched_district = None
+def identify_region_by_gps(
+    lat: float,
+    lon: float,
+    db: Session,
+    accuracy_m: Optional[float] = None,
+) -> Dict[str, Any]:
+    """Identify State -> District -> Taluk -> Village via point-in-polygon."""
+    in_karnataka = is_valid_karnataka_coord(lat, lon)
+    state_obj = db.query(StateBoundary).first()
+    if state_obj and state_obj.geom_geojson:
+        in_karnataka = point_in_geojson(lat, lon, state_obj.geom_geojson)
 
-    for t in db.query(Taluk).all():
-        if point_in_geojson(lat, lon, t.geom_geojson):
-            matched_taluk = t.name
-            matched_district = t.district_name
+    if not in_karnataka:
+        return {
+            "in_karnataka": False,
+            "state_name": None,
+            "district_name": None,
+            "taluk_name": None,
+            "village_name": None,
+            "accuracy_overlap_warning": "Coordinates fall outside Karnataka boundary.",
+        }
+
+    matched_district = None
+    matched_taluk = None
+    matched_village = None
+
+    for v in db.query(Village).all():
+        if point_in_geojson(lat, lon, v.geom_geojson):
+            matched_village = v.name
+            matched_taluk = v.taluk_name
+            matched_district = v.district_name
             break
+
+    if not matched_taluk:
+        for t in db.query(Taluk).all():
+            if point_in_geojson(lat, lon, t.geom_geojson or t.geom_geojson_simplified):
+                matched_taluk = t.name
+                matched_district = t.district_name
+                break
 
     if not matched_district:
         for d in db.query(District).all():
-            if point_in_geojson(lat, lon, d.geom_geojson):
+            if point_in_geojson(lat, lon, d.geom_geojson or d.geom_geojson_simplified):
                 matched_district = d.name
                 break
 
-    return {"district_name": matched_district, "taluk_name": matched_taluk}
+    overlap_warning = None
+    if accuracy_m is not None and accuracy_m > 1000:
+        overlap_warning = (
+            f"GPS accuracy radius is ±{round(accuracy_m)} m, which may span multiple village or taluk boundaries."
+        )
+
+    return {
+        "in_karnataka": True,
+        "state_name": state_obj.name if state_obj else "Karnataka",
+        "district_name": matched_district,
+        "taluk_name": matched_taluk,
+        "village_name": matched_village,
+        "accuracy_overlap_warning": overlap_warning,
+    }
 
 
 def analyse_land_location(
@@ -50,15 +94,16 @@ def analyse_land_location(
     land_area_acres: Optional[float] = None,
     purpose: str = "Agricultural",
     existing_borewell: Optional[str] = None,
+    accuracy_m: Optional[float] = None,
 ) -> Dict[str, Any]:
-    if not is_valid_karnataka_coord(lat, lon):
-        raise ValueError("Coordinates are outside Karnataka valid bounds (Lat 11.4–18.8, Lon 73.8–78.8).")
+    geo_match = identify_region_by_gps(lat, lon, db, accuracy_m=accuracy_m)
+    if not geo_match["in_karnataka"]:
+        raise ValueError("Selected coordinates are outside Karnataka boundaries.")
 
-    geo_match = identify_region_by_gps(lat, lon, db)
     district_name = geo_match["district_name"] or standardize_district(district_input)
     taluk_name = geo_match["taluk_name"] or standardize_taluk(taluk_input)
+    village_name = geo_match["village_name"] or village
 
-    # Nearest monitoring stations
     stations = db.query(MonitoringStation).filter(
         MonitoringStation.latitude.isnot(None),
         MonitoringStation.longitude.isnot(None),
@@ -83,8 +128,7 @@ def analyse_land_location(
     station_distances.sort(key=lambda x: x["distance_km"])
     nearest_stations = station_distances[:5]
 
-    # Retrieve observations for taluk, or fallback to district
-    obs_query = db.query(GroundwaterObservation)
+    obs_query = db.query(GroundwaterObservation).filter(GroundwaterObservation.is_outlier == False)  # noqa: E712
     if taluk_name:
         obs = obs_query.filter(GroundwaterObservation.taluk_name == taluk_name).all()
         scope_used = f"Taluk ({taluk_name})"
@@ -107,16 +151,12 @@ def analyse_land_location(
     min_depth = round(min(depths), 2) if depths else None
     max_depth = round(max(depths), 2) if depths else None
 
-    # Seasonal breakdown
     seasonal: Dict[str, List[float]] = {}
     for o in obs_sorted:
         if o.season:
             seasonal.setdefault(o.season, []).append(o.depth_to_water_m)
-    seasonal_summary = {
-        s: round(sum(vals) / len(vals), 2) for s, vals in seasonal.items()
-    }
+    seasonal_summary = {s: round(sum(vals) / len(vals), 2) for s, vals in seasonal.items()}
 
-    # Historical trend (yearly avg)
     yearly: Dict[int, List[float]] = {}
     for o in obs_sorted:
         if o.year:
@@ -126,7 +166,6 @@ def analyse_land_location(
         for yr, vals in sorted(yearly.items())
     ]
 
-    # ML Prediction
     now = datetime.utcnow()
     lag_val = latest_obs.depth_to_water_m if latest_obs else avg_depth
     prediction = predict_groundwater_depth(
@@ -140,7 +179,6 @@ def analyse_land_location(
         lag_depth_m=lag_val,
     )
 
-    # Water quality lookup
     wq_q = db.query(WaterQualityRecord)
     wq_rows = wq_q.filter(WaterQualityRecord.taluk_name == taluk_name).all() if taluk_name else []
     if not wq_rows and district_name:
@@ -161,17 +199,16 @@ def analyse_land_location(
         "note": "Laboratory testing is required before using groundwater for drinking.",
     }
 
-    # Transparent regional assessment category (no unsupported borewell success %)
     if not depths:
         category = "Insufficient data"
         factors = ["No verified groundwater depth observations found for this district/taluk in the database."]
     else:
         factors = [
-            f"Regional average depth to water: {avg_depth} m bgl across {len(depths)} observations ({scope_used}).",
+            f"Regional average depth to water (measured): {avg_depth} m bgl across {len(depths)} observations ({scope_used}).",
         ]
         if latest_obs:
             factors.append(
-                f"Latest recorded measurement: {latest_obs.depth_to_water_m} m bgl ({latest_obs.observation_date or latest_obs.year})."
+                f"Latest recorded measurement: {latest_obs.depth_to_water_m} m bgl ({latest_obs.observation_date or latest_obs.year}, source: {latest_obs.source_file or 'CGWB'})."
             )
         if avg_depth <= 10.0:
             category = "Favourable regional indicators"
@@ -188,10 +225,11 @@ def analyse_land_location(
 
     return {
         "land_name": land_name,
-        "gps": {"latitude": lat, "longitude": lon},
+        "gps": {"latitude": lat, "longitude": lon, "accuracy_m": accuracy_m},
+        "accuracy_overlap_warning": geo_match.get("accuracy_overlap_warning"),
         "district_name": district_name,
         "taluk_name": taluk_name,
-        "village": village,
+        "village": village_name,
         "land_area_acres": land_area_acres,
         "purpose": purpose,
         "existing_borewell": existing_borewell,
@@ -201,6 +239,7 @@ def analyse_land_location(
             "observation_count": len(obs_sorted),
             "earliest_year": historical_trend[0]["year"] if historical_trend else None,
             "latest_year": historical_trend[-1]["year"] if historical_trend else None,
+            "sources": sorted({o.source_file for o in obs_sorted if o.source_file}),
         },
         "groundwater_summary": {
             "latest_depth_m": latest_obs.depth_to_water_m if latest_obs else None,
@@ -224,4 +263,3 @@ def analyse_land_location(
             ),
         },
     }
-
