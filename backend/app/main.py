@@ -12,7 +12,7 @@ from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from .config import DATASETS_DIR
+from .config import DATASETS_DIR, CORS_ORIGINS, MAX_UPLOAD_BYTES
 from .database import get_db, init_db
 from .models import (
     User,
@@ -56,7 +56,7 @@ app = FastAPI(
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173", "*"],
+    allow_origins=CORS_ORIGINS,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -84,8 +84,8 @@ class PredictReq(BaseModel):
     district_name: Optional[str] = None
     taluk_name: Optional[str] = None
     season: str = "Monsoon"
-    year: int = 2025
-    month: int = 7
+    year: int = Field(2025, ge=1900, le=2100)
+    month: int = Field(7, ge=1, le=12)
     latitude: Optional[float] = None
     longitude: Optional[float] = None
     rainfall_mm: Optional[float] = None
@@ -555,7 +555,7 @@ def water_quality_analysis(
 
 # ---------- ML & Land Analysis ----------
 @app.post("/api/ml/train")
-def train_models(db: Session = Depends(get_db)):
+def train_models(user: User = Depends(require_admin), db: Session = Depends(get_db)):
     return train_and_evaluate_models(db)
 
 
@@ -770,17 +770,18 @@ async def admin_upload_dataset(
     if ext not in ALLOWED_EXTENSIONS:
         raise HTTPException(status_code=400, detail=f"Unsupported file type: {ext}")
 
-    safe_name = f"{uuid.uuid4().hex[:6]}_{Path(file.filename).name}"
+    safe_name = f"{uuid.uuid4().hex[:12]}{ext}"
     dest = DATASETS_DIR / safe_name
-    content = await file.read()
-    if len(content) > 100 * 1024 * 1024:
-        raise HTTPException(status_code=400, detail="File exceeds 100 MB limit")
+    content = await file.read(MAX_UPLOAD_BYTES + 1)
+    if len(content) > MAX_UPLOAD_BYTES:
+        raise HTTPException(status_code=413, detail="File exceeds configured upload limit")
     dest.write_bytes(content)
 
     try:
         reports = process_uploaded_path(dest, db)
         return {"status": "success", "filename": safe_name, "reports": reports}
     except Exception as e:
+        dest.unlink(missing_ok=True)
         raise HTTPException(status_code=400, detail=f"Import error: {e}")
 
 

@@ -1,4 +1,5 @@
 import json
+import hashlib
 import shutil
 import tempfile
 import zipfile
@@ -30,13 +31,22 @@ def safe_extract_zip(zip_path: Path, target_dir: Path) -> List[Path]:
     """Safely extract ZIP preventing path traversal (ZipSlip)."""
     extracted: List[Path] = []
     target_resolved = target_dir.resolve()
+    total_size = 0
     with zipfile.ZipFile(zip_path, "r") as zf:
-        for member in zf.infolist():
+        members = zf.infolist()
+        if len(members) > 1000:
+            raise ValueError("ZIP contains too many entries")
+        for member in members:
             if member.is_dir():
                 continue
             dest = (target_dir / member.filename).resolve()
-            if not str(dest).startswith(str(target_resolved)):
+            if not dest.is_relative_to(target_resolved):
                 raise ValueError(f"Unsafe ZIP path detected: {member.filename}")
+            if (member.external_attr >> 16) & 0o170000 == 0o120000:
+                raise ValueError(f"ZIP symlink not allowed: {member.filename}")
+            total_size += member.file_size
+            if total_size > 250 * 1024 * 1024:
+                raise ValueError("ZIP uncompressed contents exceed safe size limit")
             dest.parent.mkdir(parents=True, exist_ok=True)
             with zf.open(member) as src, open(dest, "wb") as dst:
                 shutil.copyfileobj(src, dst)
@@ -113,7 +123,8 @@ def ingest_geospatial_file(file_path: Path, db: Session) -> Dict[str, Any]:
             d_name = standardize_district(row[dist_col]) if dist_col else None
             t_name = standardize_taluk(row[taluk_col]) if taluk_col else None
             s_name = str(row[name_col]).strip() if name_col and pd.notna(row[name_col]) else f"Station-{imported_stations+1}"
-            code = f"GIS-{abs(hash((s_name, round(lat, 4), round(lon, 4)))) % 1000000}"
+            digest = hashlib.sha256(f"{s_name}|{lat:.4f}|{lon:.4f}".encode()).hexdigest()[:12]
+            code = f"GIS-{digest}"
             if code not in seen_stations and not db.query(MonitoringStation).filter_by(station_code=code).first():
                 seen_stations.add(code)
                 db.add(
@@ -265,7 +276,8 @@ def ingest_tabular_file(file_path: Path, db: Session) -> Dict[str, Any]:
         s_name = str(row[station_col]).strip() if station_col and pd.notna(row[station_col]) else None
         s_code = str(row[code_col]).strip() if code_col and pd.notna(row[code_col]) else None
         if not s_code and s_name:
-            s_code = f"STN-{abs(hash((s_name, d_name, t_name))) % 1000000}"
+            digest = hashlib.sha256(f"{s_name}|{d_name}|{t_name}".encode()).hexdigest()[:12]
+            s_code = f"STN-{digest}"
 
         if s_code and (lat_val is not None and lon_val is not None):
             if s_code not in seen_stations and not db.query(MonitoringStation).filter_by(station_code=s_code).first():

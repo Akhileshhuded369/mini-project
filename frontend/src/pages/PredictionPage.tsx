@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Cpu, Play, CheckCircle2 } from 'lucide-react';
 import { apiGet, apiPost } from '../api/client';
+import { useApp } from '../context/AppContext';
 
 interface ModelRun {
   id: number;
@@ -14,9 +15,12 @@ interface ModelRun {
 }
 
 export const PredictionPage: React.FC = () => {
+  const { user } = useApp();
   const [runs, setRuns] = useState<ModelRun[]>([]);
   const [trainMsg, setTrainMsg] = useState<string | null>(null);
   const [training, setTraining] = useState(false);
+  const [predicting, setPredicting] = useState(false);
+  const [predictError, setPredictError] = useState<string | null>(null);
 
   const [district, setDistrict] = useState('Vijayanagara');
   const [taluk, setTaluk] = useState('Hosapete');
@@ -62,14 +66,23 @@ export const PredictionPage: React.FC = () => {
 
   const handlePredict = async (e: React.FormEvent) => {
     e.preventDefault();
-    const res = await apiPost<typeof predResult>('/api/ml/predict', {
-      district_name: district,
-      taluk_name: taluk,
-      season,
-      year,
-      month,
-    });
-    setPredResult(res);
+    setPredicting(true);
+    setPredictError(null);
+    setPredResult(null);
+    try {
+      const res = await apiPost<typeof predResult>('/api/ml/predict', {
+        district_name: district.trim(),
+        taluk_name: taluk.trim(),
+        season,
+        year,
+        month,
+      });
+      setPredResult(res);
+    } catch (err) {
+      setPredictError(err instanceof Error ? err.message : 'Prediction failed');
+    } finally {
+      setPredicting(false);
+    }
   };
 
   return (
@@ -83,14 +96,14 @@ export const PredictionPage: React.FC = () => {
             Chronological train-test evaluation comparing Baseline, Linear Regression, Random Forest &amp; Gradient Boosting
           </p>
         </div>
-        <button
+        {user?.role === 'admin' && <button
           onClick={handleTrain}
           disabled={training}
           className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-aqua text-midnight font-semibold text-xs hover:bg-aqua/90 disabled:opacity-50"
         >
           <Play className="w-3.5 h-3.5" />
           {training ? 'Training Models...' : 'Train / Retrain Models'}
-        </button>
+        </button>}
       </div>
 
       {trainMsg && (
@@ -156,10 +169,12 @@ export const PredictionPage: React.FC = () => {
 
           <button
             type="submit"
-            className="w-full py-2.5 rounded-xl bg-royal text-white font-semibold text-xs hover:bg-royal/90"
+            disabled={predicting || !district.trim() || !taluk.trim() || month < 1 || month > 12}
+            className="w-full py-2.5 rounded-xl bg-royal text-white font-semibold text-xs hover:bg-royal/90 disabled:opacity-50"
           >
-            Predict Groundwater Depth
+            {predicting ? 'Running Prediction...' : 'Predict Groundwater Depth'}
           </button>
+          {predictError && <p role="alert" className="text-xs text-red-300">{predictError}</p>}
 
           {predResult && (
             <div className="p-4 rounded-xl bg-white/5 border border-aqua/25 text-xs space-y-1">

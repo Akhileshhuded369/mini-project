@@ -13,3 +13,7 @@ reports/*.pdf
 .DS_Store
 Thumbs.db
 
+frontend/tsconfig.tsbuildinfo
+.pytest_cache/
+.coverage
+*.egg-info/
