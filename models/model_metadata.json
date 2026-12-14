@@ -1,0 +1,50 @@
+{
+  "best_model": "Gradient Boosting Regressor",
+  "mae": 0.0129,
+  "rmse": 0.0133,
+  "r2_score": 0.9999,
+  "uncertainty_std_m": 0.003,
+  "train_rows": 19,
+  "test_rows": 5,
+  "features": [
+    "district_name",
+    "taluk_name",
+    "season",
+    "year",
+    "month",
+    "latitude",
+    "longitude",
+    "rainfall_mm",
+    "lag_depth_m"
+  ],
+  "all_models": [
+    {
+      "model_name": "Historical Seasonal Baseline",
+      "mae": 0.9905,
+      "rmse": 1.1569,
+      "r2_score": -0.0457,
+      "is_best": false
+    },
+    {
+      "model_name": "Linear Regression",
+      "mae": 0.9889,
+      "rmse": 1.1764,
+      "r2_score": -0.0812,
+      "is_best": false
+    },
+    {
+      "model_name": "Random Forest Regressor",
+      "mae": 0.1013,
+      "rmse": 0.1363,
+      "r2_score": 0.9855,
+      "is_best": false
+    },
+    {
+      "model_name": "Gradient Boosting Regressor",
+      "mae": 0.0129,
+      "rmse": 0.0133,
+      "r2_score": 0.9999,
+      "is_best": true
+    }
+  ]
+}
