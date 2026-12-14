@@ -17,6 +17,8 @@ export const PredictionPage: React.FC = () => {
   const [runs, setRuns] = useState<ModelRun[]>([]);
   const [trainMsg, setTrainMsg] = useState<string | null>(null);
   const [training, setTraining] = useState(false);
+  const [predicting, setPredicting] = useState(false);
+  const [predictError, setPredictError] = useState<string | null>(null);
 
   const [district, setDistrict] = useState('Vijayanagara');
   const [taluk, setTaluk] = useState('Hosapete');
@@ -62,14 +64,23 @@ export const PredictionPage: React.FC = () => {
 
   const handlePredict = async (e: React.FormEvent) => {
     e.preventDefault();
-    const res = await apiPost<typeof predResult>('/api/ml/predict', {
-      district_name: district,
-      taluk_name: taluk,
-      season,
-      year,
-      month,
-    });
-    setPredResult(res);
+    setPredicting(true);
+    setPredictError(null);
+    setPredResult(null);
+    try {
+      const res = await apiPost<typeof predResult>('/api/ml/predict', {
+        district_name: district.trim(),
+        taluk_name: taluk.trim(),
+        season,
+        year,
+        month,
+      });
+      setPredResult(res);
+    } catch (err) {
+      setPredictError(err instanceof Error ? err.message : 'Prediction failed');
+    } finally {
+      setPredicting(false);
+    }
   };
 
   return (
@@ -156,10 +167,12 @@ export const PredictionPage: React.FC = () => {
 
           <button
             type="submit"
-            className="w-full py-2.5 rounded-xl bg-royal text-white font-semibold text-xs hover:bg-royal/90"
+            disabled={predicting || !district.trim() || !taluk.trim() || month < 1 || month > 12}
+            className="w-full py-2.5 rounded-xl bg-royal text-white font-semibold text-xs hover:bg-royal/90 disabled:opacity-50"
           >
-            Predict Groundwater Depth
+            {predicting ? 'Running Prediction...' : 'Predict Groundwater Depth'}
           </button>
+          {predictError && <p role="alert" className="text-xs text-red-300">{predictError}</p>}
 
           {predResult && (
             <div className="p-4 rounded-xl bg-white/5 border border-aqua/25 text-xs space-y-1">
