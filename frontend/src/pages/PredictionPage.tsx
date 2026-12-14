@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Cpu, Play, CheckCircle2 } from 'lucide-react';
 import { apiGet, apiPost } from '../api/client';
+import { useApp } from '../context/AppContext';
 
 interface ModelRun {
   id: number;
@@ -14,6 +15,7 @@ interface ModelRun {
 }
 
 export const PredictionPage: React.FC = () => {
+  const { user } = useApp();
   const [runs, setRuns] = useState<ModelRun[]>([]);
   const [trainMsg, setTrainMsg] = useState<string | null>(null);
   const [training, setTraining] = useState(false);
@@ -94,14 +96,14 @@ export const PredictionPage: React.FC = () => {
             Chronological train-test evaluation comparing Baseline, Linear Regression, Random Forest &amp; Gradient Boosting
           </p>
         </div>
-        <button
+        {user?.role === 'admin' && <button
           onClick={handleTrain}
           disabled={training}
           className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-aqua text-midnight font-semibold text-xs hover:bg-aqua/90 disabled:opacity-50"
         >
           <Play className="w-3.5 h-3.5" />
           {training ? 'Training Models...' : 'Train / Retrain Models'}
-        </button>
+        </button>}
       </div>
 
       {trainMsg && (
